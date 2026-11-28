@@ -94,7 +94,8 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
     final palette = context.palette;
     final robot = context.watch<RobotProvider>();
     final camera = context.watch<CameraProvider>();
-    final connected = robot.isConnected;
+    final feedLive = camera.isStreaming;
+    final visibleDetections = feedLive ? _detections : const <Detection>[];
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -128,8 +129,12 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
                   ),
                   const Spacer(),
                   StatusBadge(
-                    label: _aiEnabled ? 'DETECTING' : 'IDLE',
-                    level: _aiEnabled ? StatusLevel.connected : StatusLevel.idle,
+                    label: _aiEnabled
+                        ? (feedLive ? 'DETECTING' : 'NO FRAMES')
+                        : 'IDLE',
+                    level: _aiEnabled && feedLive
+                        ? StatusLevel.connected
+                        : StatusLevel.idle,
                     dense: true,
                   ),
                 ],
@@ -147,13 +152,16 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
                         active: _nightVision,
                         child: MjpegStreamView(
                           streamUrl: camera.streamUrl,
-                          onFrame: _onFrame,
+                          onFrame: (frame) {
+                            camera.reportFrameReceived();
+                            _onFrame(frame);
+                          },
                         ),
                       ),
-                      if (_aiEnabled)
+                      if (_aiEnabled && feedLive)
                         IgnorePointer(
                           child: CustomPaint(
-                            painter: _DetectionPainter(_detections, palette.amethyst),
+                            painter: _DetectionPainter(visibleDetections, palette.amethyst),
                             size: Size.infinite,
                           ),
                         ),
@@ -174,7 +182,7 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: connected
+                  onPressed: feedLive || _aiEnabled
                       ? () {
                           setState(() {
                             _aiEnabled = !_aiEnabled;
@@ -201,10 +209,12 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
                 ),
               ),
 
-              if (!connected) ...[
+              if (!feedLive) ...[
                 const SizedBox(height: AppConstants.spaceSm),
                 Text(
-                  'Connect the robot to start AI detection.',
+                  _aiEnabled
+                      ? 'No live frames; detection is paused.'
+                      : 'Waiting for live camera frames.',
                   style: GoogleFonts.inter(fontSize: 12, color: palette.textSecondary),
                 ),
               ],
@@ -321,7 +331,10 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
               ),
               const SizedBox(height: AppConstants.spaceLg),
 
-              EmergencyStopButton(onPressed: () => robot.emergencyStop()),
+              EmergencyStopButton(
+                enabled: robot.isConnected,
+                onPressed: () => robot.emergencyStop(),
+              ),
               const SizedBox(height: AppConstants.spaceLg),
 
               // Detected-objects panel: every row here is an actual
@@ -338,12 +351,14 @@ class _AiDetectionScreenState extends State<AiDetectionScreen> {
               const SizedBox(height: AppConstants.spaceSm),
               if (!_aiEnabled)
                 _EmptyHint(text: 'Start detection to see results here.')
-              else if (_detections.isEmpty)
+              else if (!feedLive)
+                _EmptyHint(text: 'Waiting for live camera frames.')
+              else if (visibleDetections.isEmpty)
                 _EmptyHint(text: 'No objects in view yet.')
               else
                 Column(
                   children: [
-                    for (final d in _detections) ...[
+                    for (final d in visibleDetections) ...[
                       _DetectionRow(detection: d),
                       const SizedBox(height: AppConstants.spaceSm),
                     ],
