@@ -133,7 +133,10 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                         onRetry: () => robot.scanForDevices(),
                       )
                     : robot.discoveredDevices.isEmpty
-                        ? _EmptyState(scanning: robot.isScanning)
+                        ? _EmptyState(
+                            scanning: robot.isScanning,
+                            scanFailed: robot.btState == BtConnectionState.error,
+                          )
                         : ListView.separated(
                             controller: scrollController,
                             itemCount: robot.discoveredDevices.length,
@@ -296,8 +299,9 @@ class _PermissionDeniedState extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.scanning});
+  const _EmptyState({required this.scanning, required this.scanFailed});
   final bool scanning;
+  final bool scanFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +316,12 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: AppConstants.spaceMd),
           Text(
-            scanning ? 'Scanning for devices…' : 'No devices found yet.',
+            scanning
+                ? 'Scanning for the SPY-SPIDER robot…'
+                : scanFailed
+                    ? 'Bluetooth scan failed. Check that Bluetooth is on and the app has Bluetooth permission.'
+                    : 'No SPY-SPIDER BLE robot found. Power it on and upload the BLE firmware. Classic Bluetooth firmware is not supported by this app.',
+            textAlign: TextAlign.center,
             style: GoogleFonts.inter(color: AppColors.textSecondary),
           ),
         ],
