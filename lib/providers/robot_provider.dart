@@ -200,6 +200,10 @@ class RobotProvider extends ChangeNotifier {
   Future<void> moveBackward() => _guardedSend(CommandProtocol.backward);
   Future<void> turnLeft() => _guardedSend(CommandProtocol.left);
   Future<void> turnRight() => _guardedSend(CommandProtocol.right);
+  Future<void> moveForwardLeft() => _guardedSend(CommandProtocol.forwardLeft);
+  Future<void> moveForwardRight() => _guardedSend(CommandProtocol.forwardRight);
+  Future<void> moveBackwardLeft() => _guardedSend(CommandProtocol.backwardLeft);
+  Future<void> moveBackwardRight() => _guardedSend(CommandProtocol.backwardRight);
   Future<void> stopMovement() => _guardedSend(CommandProtocol.stop);
 
   Future<void> standPose() => _guardedSend(CommandProtocol.stand);
