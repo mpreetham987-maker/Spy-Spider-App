@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -57,12 +58,9 @@ class AiDetectionService {
     if (_busy) return const [];
     _busy = true;
     try {
-      // ML Kit's on-device API expects raw NV21/YUV pixel planes, not
-      // compressed JPEG bytes. Decode the JPEG to actual RGBA pixels
-      // first, then convert those real pixels to NV21 — this is the
-      // step that makes the input genuinely valid, rather than
-      // mislabeling compressed bytes as a raw format ML Kit can't
-      // actually parse.
+      // ML Kit expects raw pixels, not compressed JPEG bytes. Decode
+      // the frame to RGBA, then convert to the platform's supported
+      // byte format: BGRA8888 on iOS or NV21 on Android.
       final codec = await ui.instantiateImageCodec(jpegBytes);
       final frame = await codec.getNextFrame();
       final width = frame.image.width;
@@ -73,15 +71,30 @@ class AiDetectionService {
       frame.image.dispose();
       if (rgba == null) return const [];
 
-      final nv21 = _rgbaToNv21(rgba.buffer.asUint8List(), width, height);
+      final rawRgba = rgba.buffer.asUint8List(rgba.offsetInBytes, rgba.lengthInBytes);
+      final Uint8List inputBytes;
+      final InputImageFormat inputFormat;
+      final int bytesPerRow;
+
+      if (Platform.isIOS) {
+        // ML Kit's iOS bridge accepts BGRA8888. Flutter decoded this
+        // frame as RGBA, so swap red/blue before passing the byte buffer.
+        inputBytes = _rgbaToBgra(rawRgba);
+        inputFormat = InputImageFormat.bgra8888;
+        bytesPerRow = width * 4;
+      } else {
+        inputBytes = _rgbaToNv21(rawRgba, width, height);
+        inputFormat = InputImageFormat.nv21;
+        bytesPerRow = width;
+      }
 
       final input = InputImage.fromBytes(
-        bytes: nv21,
+        bytes: inputBytes,
         metadata: InputImageMetadata(
           size: ui.Size(width.toDouble(), height.toDouble()),
           rotation: InputImageRotation.rotation0deg,
-          format: InputImageFormat.nv21,
-          bytesPerRow: width,
+          format: inputFormat,
+          bytesPerRow: bytesPerRow,
         ),
       );
 
@@ -90,10 +103,10 @@ class AiDetectionService {
         final box = obj.boundingBox;
         final best = obj.labels.isNotEmpty ? obj.labels.first : null;
         return Detection(
-          left: (box.left / width).clamp(0.0, 1.0),
-          top: (box.top / height).clamp(0.0, 1.0),
-          width: (box.width / width).clamp(0.0, 1.0),
-          height: (box.height / height).clamp(0.0, 1.0),
+          left: (box.left / width).clamp(0.0, 1.0).toDouble(),
+          top: (box.top / height).clamp(0.0, 1.0).toDouble(),
+          width: (box.width / width).clamp(0.0, 1.0).toDouble(),
+          height: (box.height / height).clamp(0.0, 1.0).toDouble(),
           label: best?.text ?? 'Object',
           confidence: best?.confidence ?? 0.0,
         );
@@ -107,9 +120,21 @@ class AiDetectionService {
     }
   }
 
+  /// Converts decoded RGBA pixels to BGRA for the iOS ML Kit bridge.
+  Uint8List _rgbaToBgra(Uint8List rgba) {
+    final bgra = Uint8List(rgba.length);
+    for (var i = 0; i + 3 < rgba.length; i += 4) {
+      bgra[i] = rgba[i + 2];
+      bgra[i + 1] = rgba[i + 1];
+      bgra[i + 2] = rgba[i];
+      bgra[i + 3] = rgba[i + 3];
+    }
+    return bgra;
+  }
+
   /// Converts real decoded RGBA pixels to real NV21 (Y plane followed
-  /// by interleaved VU), the raw format ML Kit's on-device detector
-  /// actually requires. Standard BT.601 luma/chroma coefficients.
+  /// by interleaved VU), the Android ML Kit byte format. Standard
+  /// BT.601 luma/chroma coefficients.
   Uint8List _rgbaToNv21(Uint8List rgba, int width, int height) {
     final frameSize = width * height;
     final nv21 = Uint8List(frameSize + (frameSize ~/ 2));
@@ -125,13 +150,13 @@ class AiDetectionService {
         final b = rgba[rgbaIndex + 2];
 
         final y = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
-        nv21[yIndex++] = y.clamp(0, 255);
+        nv21[yIndex++] = y.clamp(0, 255).toInt();
 
         if (j % 2 == 0 && i % 2 == 0) {
           final u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
           final v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
-          nv21[uvIndex++] = v.clamp(0, 255);
-          nv21[uvIndex++] = u.clamp(0, 255);
+          nv21[uvIndex++] = v.clamp(0, 255).toInt();
+          nv21[uvIndex++] = u.clamp(0, 255).toInt();
         }
       }
     }
