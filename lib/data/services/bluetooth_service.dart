@@ -108,7 +108,7 @@ class RobotBluetoothService {
     _devicesController.add(const []);
     try {
       await _scanSub?.cancel();
-      _scanSub = FlutterBluePlus.scanResults.listen((results) {
+      _scanSub = FlutterBluePlus.onScanResults.listen((results) {
         for (final result in results) {
           final d = result.device;
           final name = d.platformName.isNotEmpty
@@ -129,10 +129,9 @@ class RobotBluetoothService {
       }, onError: (Object _) {
         _setState(BtConnectionState.error);
       });
-      // startScan() starts scanning; it does not mean the scan has
-      // finished. Keep the results subscription alive for the complete
-      // scan window. The previous 300 ms delay cancelled the listener
-      // almost immediately, so the ESP32 was usually never discovered.
+      // Use this scan's results rather than cached results from an older
+      // scan. Keep the listener alive for the complete scan window because
+      // startScan() returns when scanning starts, not when it finishes.
       await FlutterBluePlus.startScan(timeout: timeout);
       await Future.delayed(timeout);
     } catch (_) {
