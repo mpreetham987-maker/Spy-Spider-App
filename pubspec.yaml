@@ -20,6 +20,8 @@ dependencies:
 
   # Latest FlutterBluePlus BLE client; this app declares personal-use terms.
   flutter_blue_plus: 2.3.15
+  device_info_plus: ^13.3.0
+  permission_handler: ^12.0.3
 
   # Networking / ESP32-CAM MJPEG stream
   http: ^1.6.0
