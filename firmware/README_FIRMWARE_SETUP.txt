@@ -13,7 +13,7 @@ HARDWARE
 2) AI Thinker ESP32-CAM (OV2640)
    - Upload: firmware/esp32_cam_stream/esp32_cam_stream.ino
    - Wi-Fi AP: SPIDER-CAM
-   - Password: 12345678
+   - Wi-Fi password: use the value configured in the ESP32-CAM sketch.
    - Stream URL: http://192.168.4.1:81/stream
    - Web test page: http://192.168.4.1
 
@@ -22,7 +22,7 @@ BLE APP CONNECTION
 1. Upload the updated main ESP32 firmware below.
 2. Open Spy Spider Vision and choose Connect / Scan.
 3. Select SPY-SPIDER. Do not pair it from the phone's Bluetooth settings first.
-4. Connect phone Wi-Fi to SPIDER-CAM (password 12345678). If asked about no internet, stay connected.
+4. Connect the phone to the SPIDER-CAM Wi-Fi network using its configured password. If asked about no internet, stay connected.
 5. In Camera Settings, use http://192.168.4.1:81/stream.
 6. Open the camera/control screen. BLE control and Wi-Fi video work concurrently.
 
@@ -31,8 +31,8 @@ UPLOAD MAIN ESP32 FIRMWARE
 1. Install Arduino IDE and select the board "ESP32 Dev Module".
 2. Install library "Adafruit PWM Servo Driver Library" from Library Manager.
 3. Select the correct COM port and upload firmware/main_esp32_spider/main_esp32_spider.ino.
-4. The BLEDevice/BLEServer libraries are included with the Espressif ESP32 Arduino board package.
-5. If compilation says BLEDevice.h is missing, update/reinstall the Espressif ESP32 board package.
+4. Install NimBLE-Arduino 2.6.0 from Arduino Library Manager; this sketch includes NimBLEDevice.h.
+5. If compilation says NimBLEDevice.h is missing, install NimBLE-Arduino 2.6.0 and confirm the ESP32 board package is installed.
 
 BLE UUIDs (must match the app)
 ------------------------------
@@ -70,6 +70,7 @@ IMPORTANT POWER / SAFETY
 NOTES
 -----
 - BLE is used for robot control on Android and iOS; the ESP32-CAM still uses Wi-Fi for video.
-- The original ESP32 DevKit V1 supports BLE. The app scans for the advertised name SPY-SPIDER.
-- The iOS app must be built and signed with Xcode on macOS (local Mac or cloud Mac).
+- The app scans for Bluetooth Low Energy (BLE) devices. Bluetooth Classic/SPP firmware will not appear; use the NimBLE sketch above.
+- The app matches the advertised SPY-SPIDER name or Nordic UART service UUID.
+- This repository currently documents and builds Android; an iOS build is not configured here.
 - Servo gait geometry and pulse range must be calibrated to your actual frame before floor testing.
