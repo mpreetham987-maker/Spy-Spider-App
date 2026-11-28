@@ -78,154 +78,166 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.charcoal,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Royal Midnight gradient base, matching every other screen
-          // in the app instead of a flat black rectangle.
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFF0B0A16),
-                  Color(0xFF15122A),
-                  Color(0xFF0B0A16),
-                ],
-              ),
-            ),
-          ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
+            final logoSize = math.min(112.0, math.min(width * 0.32, height * 0.17));
+            final haloSize = math.min(280.0, math.min(width * 0.72, height * 0.38));
+            final titleSize = math.max(16.0, math.min(26.0, width * 0.072));
+            final taglineSize = math.max(8.0, math.min(11.5, width * 0.032));
+            final titleTop = height / 2 + logoSize / 2 + AppConstants.spaceLg;
 
-          // Soft dual-tone glow — gold above, amethyst below — behind
-          // the mark. This, plus the crest itself, is what reads as
-          // "premium / royal" instead of a logo pasted on a dark
-          // screen.
-          Center(
-            child: Container(
-              width: 380,
-              height: 380,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    AppColors.cyan.withValues(alpha: 0.14),
-                    AppColors.amethyst.withValues(alpha: 0.06),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
-          )
-              .animate()
-              .fadeIn(duration: 1400.ms, curve: Curves.easeOut)
-              .scale(
-                begin: const Offset(0.7, 0.7),
-                end: const Offset(1, 1),
-                duration: 1900.ms,
-                curve: Curves.easeOutCubic,
-              ),
-
-          // Slow-rotating hairline halo ring — ambient motion behind
-          // the mark rather than on it, so it reads as "alive" without
-          // competing with the wordmark reveal.
-          Center(
-            child: AnimatedBuilder(
-              animation: _haloController,
-              builder: (context, child) {
-                return Transform.rotate(
-                  angle: _haloController.value * 2 * math.pi,
-                  child: child,
-                );
-              },
-              child: SizedBox(
-                width: 210,
-                height: 210,
-                child: CustomPaint(painter: _HaloPainter()),
-              ),
-            ),
-          ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
-
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            return Stack(
+              fit: StackFit.expand,
               children: [
-                // The app's one crest mark — same asset the launcher
-                // icon and dashboard header use, not a splash-only
-                // graphic.
-                const AppLogo(size: 112)
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xFF0B0A16),
+                        Color(0xFF15122A),
+                        Color(0xFF0B0A16),
+                      ],
+                    ),
+                  ),
+                ),
+
+                Center(
+                  child: Container(
+                    width: math.min(380.0, width * 1.02),
+                    height: math.min(380.0, width * 1.02),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          AppColors.cyan.withValues(alpha: 0.14),
+                          AppColors.amethyst.withValues(alpha: 0.06),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                )
                     .animate()
-                    .fadeIn(duration: 900.ms, curve: Curves.easeOut)
+                    .fadeIn(duration: 1400.ms, curve: Curves.easeOut)
                     .scale(
-                      begin: const Offset(0.78, 0.78),
+                      begin: const Offset(0.7, 0.7),
                       end: const Offset(1, 1),
-                      duration: 900.ms,
+                      duration: 1900.ms,
                       curve: Curves.easeOutCubic,
                     ),
 
-                const SizedBox(height: AppConstants.spaceXl),
-
-                // Hairline gold ornament above the wordmark — a small,
-                // restrained flourish that reads as "crest" rather than
-                // "app title", reinforcing the royal identity.
-                Container(
-                      width: 34,
-                      height: 1.4,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.transparent,
-                            AppColors.cyan.withValues(alpha: 0.85),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                    )
-                    .animate(delay: 250.ms)
-                    .fadeIn(duration: 600.ms)
-                    .scaleX(begin: 0, end: 1, duration: 600.ms, curve: Curves.easeOutCubic),
-
-                const SizedBox(height: AppConstants.spaceMd),
-
-                Text(
-                      AppConstants.appName,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 4,
-                        color: AppColors.textPrimary,
-                      ),
-                    )
-                    .animate(delay: 350.ms)
-                    .fadeIn(duration: 700.ms)
-                    .slideY(begin: 0.25, end: 0, duration: 700.ms, curve: Curves.easeOutCubic)
-                    // A single restrained gold sweep across the
-                    // wordmark once it's settled — the "royal shimmer"
-                    // touch — rather than a looping/gimmicky animation.
-                    .shimmer(
-                      delay: 1100.ms,
-                      duration: 1400.ms,
-                      color: AppColors.cyan.withValues(alpha: 0.55),
+                Center(
+                  child: AnimatedBuilder(
+                    animation: _haloController,
+                    builder: (context, child) => Transform.rotate(
+                      angle: _haloController.value * 2 * math.pi,
+                      child: child,
                     ),
+                    child: SizedBox.square(
+                      dimension: haloSize,
+                      child: CustomPaint(painter: _HaloPainter()),
+                    ),
+                  ),
+                ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
 
-                const SizedBox(height: AppConstants.spaceSm),
-
-                Text(
-                      AppConstants.appTagline,
-                      style: GoogleFonts.inter(
-                        fontSize: 11.5,
-                        letterSpacing: 2.4,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textTertiary,
+                // Keep the eye at the exact center of the screen and halo.
+                Center(
+                  child: AppLogo(size: logoSize)
+                      .animate()
+                      .fadeIn(duration: 900.ms, curve: Curves.easeOut)
+                      .scale(
+                        begin: const Offset(0.78, 0.78),
+                        end: const Offset(1, 1),
+                        duration: 900.ms,
+                        curve: Curves.easeOutCubic,
                       ),
-                    )
-                    .animate(delay: 600.ms)
-                    .fadeIn(duration: 700.ms),
+                ),
+
+                Positioned(
+                  top: titleTop,
+                  left: 16,
+                  right: 16,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 1.4,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.transparent,
+                              AppColors.cyan.withValues(alpha: 0.85),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      )
+                          .animate(delay: 250.ms)
+                          .fadeIn(duration: 600.ms)
+                          .scaleX(
+                            begin: 0,
+                            end: 1,
+                            duration: 600.ms,
+                            curve: Curves.easeOutCubic,
+                          ),
+                      const SizedBox(height: AppConstants.spaceMd),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          AppConstants.appName,
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.outfit(
+                            fontSize: titleSize,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: math.min(4.0, width * 0.011),
+                            color: AppColors.textPrimary,
+                          ),
+                        )
+                            .animate(delay: 350.ms)
+                            .fadeIn(duration: 700.ms)
+                            .slideY(
+                              begin: 0.25,
+                              end: 0,
+                              duration: 700.ms,
+                              curve: Curves.easeOutCubic,
+                            )
+                            .shimmer(
+                              delay: 1100.ms,
+                              duration: 1400.ms,
+                              color: AppColors.cyan.withValues(alpha: 0.55),
+                            ),
+                      ),
+                      const SizedBox(height: AppConstants.spaceSm),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          AppConstants.appTagline,
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.inter(
+                            fontSize: taglineSize,
+                            letterSpacing: math.min(2.4, width * 0.006),
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textTertiary,
+                          ),
+                        ).animate(delay: 600.ms).fadeIn(duration: 700.ms),
+                      ),
+                    ],
+                  ),
+                ),
               ],
-            ),
-          ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }
