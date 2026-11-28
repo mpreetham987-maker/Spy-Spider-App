@@ -97,38 +97,38 @@ class _SplashScreenState extends State<SplashScreen>
               children: [
                 const ColoredBox(color: AppColors.charcoal),
 
+                // Keep the supplied logo centered in the halo and move the
+                // logo, halo, and wordmark upward together.
                 Transform.translate(
                   offset: Offset(0, -verticalShift),
                   child: Center(
-                                    child: AnimatedBuilder(
-                                      animation: _haloController,
-                                      builder: (context, child) => Transform.rotate(
-                                        angle: _haloController.value * 2 * math.pi,
-                                        child: child,
-                                      ),
-                                      child: SizedBox.square(
-                                        dimension: haloSize,
-                                        child: CustomPaint(painter: _HaloPainter()),
-                                      ),
-                                    ),
-                                  ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
-                  
-                                  // Keep the eye at the exact center of the screen and halo.
+                    child: AnimatedBuilder(
+                      animation: _haloController,
+                      builder: (context, child) => Transform.rotate(
+                        angle: _haloController.value * 2 * math.pi,
+                        child: child,
+                      ),
+                      child: SizedBox.square(
+                        dimension: haloSize,
+                        child: CustomPaint(painter: _HaloPainter()),
+                      ),
+                    ),
+                  ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
                 ),
 
                 Transform.translate(
                   offset: Offset(0, -verticalShift),
                   child: Center(
-                                    child: AppLogo(size: logoSize)
-                                        .animate()
-                                        .fadeIn(duration: 900.ms, curve: Curves.easeOut)
-                                        .scale(
-                                          begin: const Offset(0.78, 0.78),
-                                          end: const Offset(1, 1),
-                                          duration: 900.ms,
-                                          curve: Curves.easeOutCubic,
-                                        ),
-                                  ),
+                    child: AppLogo(size: logoSize)
+                        .animate()
+                        .fadeIn(duration: 900.ms, curve: Curves.easeOut)
+                        .scale(
+                          begin: const Offset(0.78, 0.78),
+                          end: const Offset(1, 1),
+                          duration: 900.ms,
+                          curve: Curves.easeOutCubic,
+                        ),
+                  ),
                 ),
 
                 Positioned(
