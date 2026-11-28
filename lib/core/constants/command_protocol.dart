@@ -47,4 +47,7 @@ class CommandProtocol {
 
   /// Sets the firmware's walking speed multiplier, 0-100.
   static String walkingSpeedCommand(int percent) => 'SPEED:$percent';
+
+  /// Requests a round-trip timing response from the robot.
+  static String pingCommand(int id) => 'PING:$id';
 }
