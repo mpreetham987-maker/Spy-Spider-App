@@ -538,7 +538,7 @@ class _LiquidGlassSheenPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Circular analog joystick with a bounded thumb drag and cardinal
+/// Circular analog joystick with a bounded thumb drag and eight-direction
 /// gait command selection. The housing scales to the available screen width.
 class _CircularJoystick extends StatefulWidget {
   const _CircularJoystick({
@@ -570,11 +570,28 @@ class _CircularJoystickState extends State<_CircularJoystick> {
     }
     setState(() => _stickOffset = offset);
 
-    final command = offset.distance < maxDistance * 0.22
-        ? 'X'
-        : (offset.dx.abs() > offset.dy.abs()
+    final dx = offset.dx.abs();
+    final dy = offset.dy.abs();
+    String command;
+    if (offset.distance < maxDistance * 0.22) {
+      command = 'X';
+    } else {
+      // Divide the circle into eight 45-degree sectors. A diagonal
+      // sector begins 22.5 degrees from either cardinal direction.
+      const diagonalAxisRatio = 0.41421356237;
+      final diagonal = dx > dy
+          ? dy >= dx * diagonalAxisRatio
+          : dx >= dy * diagonalAxisRatio;
+      if (diagonal) {
+        final vertical = offset.dy < 0 ? 'F' : 'B';
+        final horizontal = offset.dx < 0 ? 'L' : 'R';
+        command = '$vertical$horizontal';
+      } else {
+        command = dx > dy
             ? (offset.dx < 0 ? 'L' : 'R')
-            : (offset.dy < 0 ? 'F' : 'B'));
+            : (offset.dy < 0 ? 'F' : 'B');
+      }
+    }
     if (command == _activeCommand) return;
 
     final wasMoving = _activeCommand != 'X';
@@ -593,6 +610,14 @@ class _CircularJoystickState extends State<_CircularJoystick> {
       widget.robot.turnLeft();
     } else if (command == 'R') {
       widget.robot.turnRight();
+    } else if (command == 'FL') {
+      widget.robot.moveForwardLeft();
+    } else if (command == 'FR') {
+      widget.robot.moveForwardRight();
+    } else if (command == 'BL') {
+      widget.robot.moveBackwardLeft();
+    } else if (command == 'BR') {
+      widget.robot.moveBackwardRight();
     }
   }
 
