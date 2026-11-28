@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// Nordic-UART-compatible BLE service used by the ESP32 firmware.
 const String spiderServiceUuid = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
@@ -20,6 +23,7 @@ class RobotBleDevice {
 class RobotBluetoothService {
   RobotBluetoothService();
 
+  final DeviceInfoPlugin _deviceInfo = DeviceInfoPlugin();
   final _stateController = StreamController<BtConnectionState>.broadcast();
   final _statusController = StreamController<String>.broadcast();
   final _devicesController = StreamController<List<RobotBleDevice>>.broadcast();
@@ -44,20 +48,61 @@ class RobotBluetoothService {
 
   Future<bool> ensureAdapterEnabled() async {
     try {
-      if (await FlutterBluePlus.isSupported == false) { _setState(BtConnectionState.error); return false; }
-      if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
-        await FlutterBluePlus.turnOn();
+      if (await FlutterBluePlus.isSupported == false) {
+        _setState(BtConnectionState.error);
+        return false;
       }
-      return true;
-    } catch (_) { _setState(BtConnectionState.permissionDenied); return false; }
+
+      if (Platform.isAndroid && !await _requestAndroidBlePermissions()) {
+        return false;
+      }
+
+      var adapterState = FlutterBluePlus.adapterStateNow;
+      if (adapterState == BluetoothAdapterState.unknown) {
+        adapterState = await FlutterBluePlus.adapterState
+            .firstWhere((state) => state != BluetoothAdapterState.unknown)
+            .timeout(const Duration(seconds: 12));
+      }
+
+      if (Platform.isAndroid && adapterState != BluetoothAdapterState.on) {
+        final adapterReady = FlutterBluePlus.adapterState
+            .firstWhere((state) => state == BluetoothAdapterState.on)
+            .timeout(const Duration(seconds: 12));
+        await FlutterBluePlus.turnOn();
+        adapterState = await adapterReady;
+      }
+
+      if (adapterState == BluetoothAdapterState.on) return true;
+
+      _setState(adapterState == BluetoothAdapterState.unauthorized
+          ? BtConnectionState.permissionDenied
+          : BtConnectionState.error);
+      return false;
+    } catch (_) {
+      _setState(BtConnectionState.error);
+      return false;
+    }
+  }
+
+  Future<bool> _requestAndroidBlePermissions() async {
+    final androidInfo = await _deviceInfo.androidInfo;
+    final requiredPermissions = androidInfo.version.sdkInt >= 31
+        ? <Permission>[Permission.bluetoothScan, Permission.bluetoothConnect]
+        : <Permission>[Permission.locationWhenInUse];
+    final statuses = await requiredPermissions.request();
+    final granted = requiredPermissions.every(
+      (permission) => statuses[permission]?.isGranted == true,
+    );
+    if (!granted) _setState(BtConnectionState.permissionDenied);
+    return granted;
   }
 
   Future<void> openPermissionSettings() async {
-    // On iOS and Android the OS Bluetooth permission prompt is presented by the BLE plugin.
-    await FlutterBluePlus.turnOn().catchError((_) {});
+    await openAppSettings();
   }
 
   Future<void> scanDevices({Duration timeout = const Duration(seconds: 12)}) async {
+    if (!await ensureAdapterEnabled()) return;
     _setState(BtConnectionState.scanning);
     _found.clear();
     try {
@@ -96,6 +141,7 @@ class RobotBluetoothService {
   }
 
   Future<bool> connect(RobotBleDevice selected) async {
+    if (!await ensureAdapterEnabled()) return false;
     _setState(BtConnectionState.connecting);
     try {
       _device = selected.device;
