@@ -38,12 +38,12 @@ For a smaller install package, build release APKs split by phone architecture:
 
 ```sh
 flutter pub get
-flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
+flutter build apk --release --split-per-abi
 ```
 
-This creates one APK per architecture in `build/app/outputs/flutter-apk/` (for example, `app-arm64-v8a-release.apk`). Install the APK that matches the phone; most current Android phones use ARM64. Keep `build/symbols/` with the matching release because it is needed to decode obfuscated crash reports.
+This creates one APK per architecture in `build/app/outputs/flutter-apk/` (for example, `app-arm64-v8a-release.apk`). Install the APK that matches the phone; most current Android phones use ARM64. Each APK contains the full app, with native libraries for one phone architecture.
 
-For Google Play, create an Android App Bundle with `flutter build appbundle --release --obfuscate --split-debug-info=build/symbols`; Google Play delivers the native libraries for each device architecture. The included Codemagic workflow builds the split release APKs and archives the symbol files. The repository currently signs release builds with the debug key, so configure a production signing key in Codemagic before Play Store distribution.
+For Google Play, create an Android App Bundle with `flutter build appbundle --release`; Google Play delivers the native libraries for each device architecture. The included Codemagic workflow builds the split release APKs. The repository currently signs release builds with the debug key, so configure a production signing key in Codemagic before Play Store distribution.
 
 ## 2. Upload the main ESP32 firmware
 
