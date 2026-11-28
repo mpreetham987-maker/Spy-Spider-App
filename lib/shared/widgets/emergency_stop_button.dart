@@ -16,23 +16,25 @@ class EmergencyStopButton extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.compact = false,
+    this.enabled = true,
   });
 
   final VoidCallback onPressed;
   final bool compact;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     if (compact) {
-      return _CompactEstop(onPressed: onPressed);
+      return _CompactEstop(onPressed: onPressed, enabled: enabled);
     }
 
     return Material(
-      color: AppColors.statusEmergency,
+      color: enabled ? AppColors.statusEmergency : AppColors.textTertiary,
       borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
-        onTap: onPressed,
+        onTap: enabled ? onPressed : null,
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 18),
@@ -64,7 +66,9 @@ class EmergencyStopButton extends StatelessWidget {
           ),
         ),
       ),
-    ).animate(onPlay: (c) => c.repeat(reverse: true)).boxShadow(
+    ).animate(onPlay: (c) {
+      if (enabled) c.repeat(reverse: true);
+    }).boxShadow(
           begin: const BoxShadow(
             color: Color(0x00FF3B3B),
             blurRadius: 0,
@@ -81,18 +85,19 @@ class EmergencyStopButton extends StatelessWidget {
 /// Small circular variant used inside the camera overlay where space
 /// is at a premium.
 class _CompactEstop extends StatelessWidget {
-  const _CompactEstop({required this.onPressed});
+  const _CompactEstop({required this.onPressed, required this.enabled});
 
   final VoidCallback onPressed;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.statusEmergency,
+      color: enabled ? AppColors.statusEmergency : AppColors.textTertiary,
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
-        onTap: onPressed,
+        onTap: enabled ? onPressed : null,
         child: Container(
           width: 56,
           height: 56,
