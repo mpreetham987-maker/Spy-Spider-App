@@ -73,12 +73,14 @@ The phone uses BLE for robot control and Wi-Fi for video simultaneously. The mai
 
 ## 5. Command protocol
 
-Commands are newline-terminated by the app BLE service and parsed by the main ESP32 firmware.
+Commands are newline-terminated by the app BLE service and parsed by the main ESP32 firmware. The circular joystick selects among eight movement directions; diagonal sectors send the matching diagonal gait command.
 
 | Command | Action |
 |---|---|
 | `F` / `B` | Forward / backward |
 | `L` / `R` | Turn left / right |
+| `FL` / `FR` | Forward-left / forward-right diagonal gait |
+| `BL` / `BR` | Backward-left / backward-right diagonal gait |
 | `X` | Stop movement and return to stand |
 | `P:STAND` / `P:HOME` | Stand / home pose |
 | `P:SIT` | Crouch pose |
