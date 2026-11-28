@@ -53,7 +53,7 @@ class _CameraControlScreenState extends State<CameraControlScreen> {
     final camera = context.watch<CameraProvider>();
     final connected = robot.isConnected;
     final stopped = robot.emergencyStopped;
-    final controlsEnabled = connected && !stopped;
+    final controlsEnabled = robot.canControl;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -80,7 +80,10 @@ class _CameraControlScreenState extends State<CameraControlScreen> {
                 aspectRatio: 16 / 12, // larger feed, unobstructed view
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppConstants.radiusXLarge),
-                  child: MjpegStreamView(streamUrl: camera.streamUrl),
+                  child: MjpegStreamView(
+                    streamUrl: camera.streamUrl,
+                    onFrame: (_) => camera.reportFrameReceived(),
+                  ),
                 ),
               ),
             ).animate().fadeIn(duration: AppConstants.animMedium),
@@ -93,7 +96,10 @@ class _CameraControlScreenState extends State<CameraControlScreen> {
                 AppConstants.spaceLg,
                 AppConstants.spaceSm,
               ),
-              child: EmergencyStopButton(onPressed: () => robot.emergencyStop()),
+              child: EmergencyStopButton(
+                enabled: connected,
+                onPressed: () => robot.emergencyStop(),
+              ),
             ),
 
             if (!connected) const _NotConnectedBanner(),
