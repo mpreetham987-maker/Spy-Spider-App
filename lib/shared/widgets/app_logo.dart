@@ -17,7 +17,7 @@ class AppLogo extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: Image.asset(
-        'assets/images/spy_spider_app_logo.png',
+        'assets/images/spy_spider_app_logo_transparent.png',
         fit: BoxFit.contain,
         filterQuality: FilterQuality.high,
         semanticLabel: 'SPY SPIDER VISION logo',
