@@ -4,8 +4,9 @@ import 'package:http/http.dart' as http;
 
 import '../../core/constants/app_constants.dart';
 
-/// Reachability state of the ESP32-CAM stream endpoint.
-enum CameraLinkState { idle, connecting, streaming, unreachable }
+/// Reachability state of the ESP32-CAM host. A reachable host does not
+/// prove that its MJPEG endpoint is sending frames.
+enum CameraLinkState { idle, connecting, reachable, unreachable }
 
 /// Talks to the ESP32-CAM over Wi-Fi only.
 ///
@@ -19,8 +20,8 @@ enum CameraLinkState { idle, connecting, streaming, unreachable }
 /// `Image.network` cannot decode a multipart MJPEG stream).
 ///
 /// Latency is measured by timing a lightweight GET probe against the
-/// stream host's origin, which also doubles as a reachability check for
-/// the "Camera Connected" status card on the dashboard.
+/// host origin. A decoded JPEG frame is required before the UI reports
+/// that the camera feed is live.
 class CameraStreamService {
   CameraStreamService();
 
@@ -35,7 +36,7 @@ class CameraStreamService {
   Stream<int> get latencyStream => _latencyController.stream;
   CameraLinkState get state => _state;
   String get streamUrl => _streamUrl;
-  bool get isStreaming => _state == CameraLinkState.streaming;
+  bool get isReachable => _state == CameraLinkState.reachable;
 
   void _setState(CameraLinkState s) {
     _state = s;
@@ -58,30 +59,31 @@ class CameraStreamService {
   }
 
   /// Probes the ESP32-CAM host and begins periodic latency polling.
-  /// Actual frame rendering is handled in the widget layer (a
-  /// motion-jpeg-capable `Image.network` widget) pointed at [streamUrl];
-  /// this method only tracks connectivity/latency for the overlay.
+  /// Only [MjpegStreamView] receiving decoded JPEG frames can establish that
+  /// the camera feed is live.
   Future<void> connect() async {
     _setState(CameraLinkState.connecting);
     final reachable = await _probeOnce();
-    _setState(reachable ? CameraLinkState.streaming : CameraLinkState.unreachable);
+    _setState(reachable ? CameraLinkState.reachable : CameraLinkState.unreachable);
 
     _healthCheckTimer?.cancel();
     _healthCheckTimer = Timer.periodic(AppConstants.statusPollInterval, (_) async {
       final ok = await _probeOnce();
-      _setState(ok ? CameraLinkState.streaming : CameraLinkState.unreachable);
+      _setState(ok ? CameraLinkState.reachable : CameraLinkState.unreachable);
     });
   }
 
   Future<bool> _probeOnce() async {
     final stopwatch = Stopwatch()..start();
     try {
-      final response = await http
+      await http
           .get(Uri.parse(_originForProbe))
           .timeout(AppConstants.httpTimeout);
       stopwatch.stop();
       _latencyController.add(stopwatch.elapsedMilliseconds);
-      return response.statusCode < 500;
+      // Any HTTP response proves that a server responded. It does not prove
+      // the configured MJPEG endpoint is valid or currently sending frames.
+      return true;
     } catch (_) {
       stopwatch.stop();
       _latencyController.add(-1);
