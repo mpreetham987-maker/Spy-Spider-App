@@ -43,8 +43,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # Add asset declarations here as you drop files into assets/images
-  # or assets/icons, e.g.:
-  # assets:
-  #   - assets/images/
-  #   - assets/icons/
+  assets:
+    - assets/images/spy_spider_app_logo.png

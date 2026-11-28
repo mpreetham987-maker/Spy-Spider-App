@@ -89,78 +89,50 @@ class _SplashScreenState extends State<SplashScreen>
             final taglineSize = math.max(8.0, math.min(11.5, width * 0.032));
             // Start the wordmark after the halo's bottom edge, with clear space.
             final titleTop = height / 2 + haloSize / 2 + AppConstants.spaceLg;
+            // Lift the full composition while keeping its internal spacing.
+            final verticalShift = height * 0.035;
 
             return Stack(
               fit: StackFit.expand,
               children: [
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xFF0B0A16),
-                        Color(0xFF15122A),
-                        Color(0xFF0B0A16),
-                      ],
-                    ),
-                  ),
+                const ColoredBox(color: AppColors.charcoal),
+
+                Transform.translate(
+                  offset: Offset(0, -verticalShift),
+                  child: Center(
+                                    child: AnimatedBuilder(
+                                      animation: _haloController,
+                                      builder: (context, child) => Transform.rotate(
+                                        angle: _haloController.value * 2 * math.pi,
+                                        child: child,
+                                      ),
+                                      child: SizedBox.square(
+                                        dimension: haloSize,
+                                        child: CustomPaint(painter: _HaloPainter()),
+                                      ),
+                                    ),
+                                  ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
+                  
+                                  // Keep the eye at the exact center of the screen and halo.
                 ),
 
-                Center(
-                  child: Container(
-                    width: math.min(280.0, width * 0.78),
-                    height: math.min(280.0, width * 0.78),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          AppColors.cyan.withValues(alpha: 0.14),
-                          AppColors.amethyst.withValues(alpha: 0.06),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-                    .animate()
-                    .fadeIn(duration: 1400.ms, curve: Curves.easeOut)
-                    .scale(
-                      begin: const Offset(0.7, 0.7),
-                      end: const Offset(1, 1),
-                      duration: 1900.ms,
-                      curve: Curves.easeOutCubic,
-                    ),
-
-                Center(
-                  child: AnimatedBuilder(
-                    animation: _haloController,
-                    builder: (context, child) => Transform.rotate(
-                      angle: _haloController.value * 2 * math.pi,
-                      child: child,
-                    ),
-                    child: SizedBox.square(
-                      dimension: haloSize,
-                      child: CustomPaint(painter: _HaloPainter()),
-                    ),
-                  ),
-                ).animate().fadeIn(delay: 300.ms, duration: 1200.ms),
-
-                // Keep the eye at the exact center of the screen and halo.
-                Center(
-                  child: AppLogo(size: logoSize)
-                      .animate()
-                      .fadeIn(duration: 900.ms, curve: Curves.easeOut)
-                      .scale(
-                        begin: const Offset(0.78, 0.78),
-                        end: const Offset(1, 1),
-                        duration: 900.ms,
-                        curve: Curves.easeOutCubic,
-                      ),
+                Transform.translate(
+                  offset: Offset(0, -verticalShift),
+                  child: Center(
+                                    child: AppLogo(size: logoSize)
+                                        .animate()
+                                        .fadeIn(duration: 900.ms, curve: Curves.easeOut)
+                                        .scale(
+                                          begin: const Offset(0.78, 0.78),
+                                          end: const Offset(1, 1),
+                                          duration: 900.ms,
+                                          curve: Curves.easeOutCubic,
+                                        ),
+                                  ),
                 ),
 
                 Positioned(
-                  top: titleTop,
+                  top: titleTop - verticalShift,
                   left: 16,
                   right: 16,
                   child: Column(
