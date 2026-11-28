@@ -24,6 +24,7 @@
         android:label="Spy Spider Vision"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="true">
         <!--
             usesCleartextTraffic="true": the ESP32-CAM typically serves
