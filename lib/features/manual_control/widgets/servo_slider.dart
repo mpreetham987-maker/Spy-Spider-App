@@ -105,7 +105,7 @@ class _ServoSliderState extends State<ServoSlider> {
                 ),
               ),
               Text(
-                '$displayAngle°',
+                '$displayAngle° target',
                 style: GoogleFonts.outfit(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
