@@ -14,9 +14,19 @@ const String spiderTxUuid = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 enum BtConnectionState { disconnected, scanning, connecting, connected, error, permissionDenied }
 
 class RobotBleDevice {
-  RobotBleDevice(this.device, this.name);
+  RobotBleDevice(
+    this.device,
+    this.name, {
+    this.rssi = -127,
+    this.isConnectable = true,
+    this.isSpiderRobot = false,
+  });
+
   final BluetoothDevice device;
   final String name;
+  final int rssi;
+  final bool isConnectable;
+  final bool isSpiderRobot;
   String get address => device.remoteId.str;
 }
 
@@ -116,16 +126,28 @@ class RobotBluetoothService {
               : result.advertisementData.advName;
           final advertisesSpiderService = result.advertisementData.serviceUuids
               .any((uuid) => uuid.str128.toLowerCase() == spiderServiceUuid);
-          final hasSpiderName = name.toUpperCase().contains('SPY') ||
-              name.toUpperCase().contains('SPIDER');
-          if (!advertisesSpiderService && !hasSpiderName) continue;
+          final upperName = name.toUpperCase();
+          final hasSpiderName =
+              upperName.contains('SPY') || upperName.contains('SPIDER');
 
+          // Keep every BLE advertisement visible, even without a name.
+          // The service/name flags only identify which result is the robot.
           _found[d.remoteId.str] = RobotBleDevice(
             d,
-            name.isNotEmpty ? name : 'SPY-SPIDER',
+            name.isNotEmpty ? name : 'Unnamed BLE device',
+            rssi: result.rssi,
+            isConnectable: result.advertisementData.connectable,
+            isSpiderRobot: advertisesSpiderService || hasSpiderName,
           );
         }
-        _devicesController.add(_found.values.toList());
+        final devices = _found.values.toList()
+          ..sort((a, b) {
+            if (a.isSpiderRobot != b.isSpiderRobot) {
+              return a.isSpiderRobot ? -1 : 1;
+            }
+            return b.rssi.compareTo(a.rssi);
+          });
+        _devicesController.add(devices);
       }, onError: (Object _) {
         _setState(BtConnectionState.error);
       });
