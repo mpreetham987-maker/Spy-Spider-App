@@ -17,7 +17,7 @@ import '../../manual_control/widgets/leg_control_card.dart';
 /// Combined camera + control screen: the ESP32-CAM live feed fills the
 /// top (large, unobstructed — no overlay text on top of it), a
 /// full-width emergency stop sits directly below the feed, and the
-/// controller surface (D-pad, pose macros, servo fine-control)
+/// controller surface (circular joystick, pose macros, servo fine-control)
 /// fills the rest. AI detection lives on its own screen, not here.
 ///
 /// No phone camera, no fake HUD elements. Every control is disabled
@@ -140,7 +140,7 @@ class _CameraControlScreenState extends State<CameraControlScreen> {
                   ),
                   const SizedBox(height: AppConstants.spaceMd),
 
-                  // Realistic controller surface — drive pad + pose
+                  // Circular drive joystick + pose controls.
                   // diamond side by side, mirroring the approved mockup.
                   _ControllerPad(enabled: controlsEnabled, robot: robot),
 
@@ -294,11 +294,8 @@ class _EmergencyBanner extends StatelessWidget {
   }
 }
 
-/// Directional pad sending Forward/Backward/Left/Right/Stop — the
-/// single-character locomotion commands from [CommandProtocol]. This
-/// is the "Controller" the user drives with — restyled to look like a
-/// real ergonomic game controller: a recessed plate, a raised gold
-/// D-pad with beveled edges, and a distinct ruby STOP button.
+/// Circular joystick for the existing Forward/Backward/Left/Right/Stop
+/// gait commands. Returning the thumb to center or releasing it sends Stop.
 class _ControllerPad extends StatelessWidget {
   const _ControllerPad({required this.enabled, required this.robot});
 
@@ -346,65 +343,19 @@ class _ControllerPad extends StatelessWidget {
           builder: (context, constraints) {
             const gap = 12.0;
             final housingSize =
-                ((constraints.maxWidth - gap) / 2).clamp(0.0, 215.0);
+                ((constraints.maxWidth - gap) / 2).clamp(0.0, 215.0).toDouble();
 
             return Row(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _housing(
-                  label: 'DRIVE',
+                  label: 'DRAG · RELEASE TO STOP',
                   size: housingSize,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PadButton(
-                            enabled: enabled,
-                            size: housingSize * 0.29,
-                            icon: Icons.keyboard_arrow_up_rounded,
-                            onTap: () => robot.moveForward(),
-                          ),
-                          SizedBox(height: housingSize * 0.045),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _PadButton(
-                                enabled: enabled,
-                                size: housingSize * 0.29,
-                                icon: Icons.keyboard_arrow_left_rounded,
-                                onTap: () => robot.turnLeft(),
-                              ),
-                              SizedBox(width: housingSize * 0.045),
-                              _PadButton(
-                                enabled: enabled,
-                                size: housingSize * 0.29,
-                                icon: Icons.stop_rounded,
-                                onTap: () => robot.stopMovement(),
-                                emphasis: true,
-                              ),
-                              SizedBox(width: housingSize * 0.045),
-                              _PadButton(
-                                enabled: enabled,
-                                size: housingSize * 0.29,
-                                icon: Icons.keyboard_arrow_right_rounded,
-                                onTap: () => robot.turnRight(),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: housingSize * 0.045),
-                          _PadButton(
-                            enabled: enabled,
-                            size: housingSize * 0.29,
-                            icon: Icons.keyboard_arrow_down_rounded,
-                            onTap: () => robot.moveBackward(),
-                          ),
-                        ],
-                      ),
-                    ],
+                  child: _CircularJoystick(
+                    size: housingSize,
+                    enabled: enabled,
+                    robot: robot,
                   ),
                 ),
                 SizedBox(width: gap),
@@ -468,8 +419,8 @@ class _ControllerPad extends StatelessWidget {
     );
   }
 
-  /// Shared recessed circular housing behind both the D-pad and the
-  /// pose diamond, so the two clusters read as one cohesive controller
+  /// Shared recessed circular housing behind both the joystick and the
+  /// pose diamond, so the two controls read as one cohesive controller
   /// rather than two unrelated widgets bolted together.
   ///
   /// Rendered as liquid glass — a blurred, translucent disc with a
@@ -587,116 +538,196 @@ class _LiquidGlassSheenPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// One button of the D-pad. Bigger touch target than the original
-/// mockup (62dp vs 50dp) for easier thumb control, plus tactile
-/// press feedback: it scales down and its glow deepens on tap-down,
-/// with a light haptic tick so it reads as a real physical button
-/// rather than a flat icon.
-class _PadButton extends StatefulWidget {
-  const _PadButton({
-    required this.enabled,
+/// Circular analog joystick with a bounded thumb drag and cardinal
+/// gait command selection. The housing scales to the available screen width.
+class _CircularJoystick extends StatefulWidget {
+  const _CircularJoystick({
     required this.size,
-    required this.icon,
-    required this.onTap,
-    this.emphasis = false,
+    required this.enabled,
+    required this.robot,
   });
 
-  final bool enabled;
   final double size;
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool emphasis;
+  final bool enabled;
+  final RobotProvider robot;
 
   @override
-  State<_PadButton> createState() => _PadButtonState();
+  State<_CircularJoystick> createState() => _CircularJoystickState();
 }
 
-class _PadButtonState extends State<_PadButton> {
-  bool _pressed = false;
+class _CircularJoystickState extends State<_CircularJoystick> {
+  Offset _stickOffset = Offset.zero;
+  String _activeCommand = 'X';
 
-  void _setPressed(bool value) {
-    if (!widget.enabled || _pressed == value) return;
-    setState(() => _pressed = value);
+  void _updateStick(Offset localPosition) {
+    if (!widget.enabled) return;
+    final center = Offset(widget.size / 2, widget.size / 2);
+    final maxDistance = widget.size * 0.28;
+    var offset = localPosition - center;
+    final distance = offset.distance;
+    if (distance > maxDistance) {
+      offset = offset * (maxDistance / distance);
+    }
+    setState(() => _stickOffset = offset);
+
+    final command = offset.distance < maxDistance * 0.22
+        ? 'X'
+        : (offset.dx.abs() > offset.dy.abs()
+            ? (offset.dx < 0 ? 'L' : 'R')
+            : (offset.dy < 0 ? 'F' : 'B'));
+    if (command == _activeCommand) return;
+
+    final wasMoving = _activeCommand != 'X';
+    _activeCommand = command;
+    if (command == 'X') {
+      if (wasMoving) widget.robot.stopMovement();
+      return;
+    }
+
+    HapticFeedback.selectionClick();
+    if (command == 'F') {
+      widget.robot.moveForward();
+    } else if (command == 'B') {
+      widget.robot.moveBackward();
+    } else if (command == 'L') {
+      widget.robot.turnLeft();
+    } else if (command == 'R') {
+      widget.robot.turnRight();
+    }
+  }
+
+  void _releaseStick() {
+    final wasMoving = _activeCommand != 'X';
+    _activeCommand = 'X';
+    setState(() => _stickOffset = Offset.zero);
+    if (wasMoving) widget.robot.stopMovement();
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final size = widget.size;
+    final knobSize = size * 0.33;
+    final iconSize = size * 0.13;
+    final center = size / 2;
 
-    return GestureDetector(
-      onTapDown: (_) {
-        _setPressed(true);
-        if (widget.enabled) {
-          widget.emphasis
-              ? HapticFeedback.mediumImpact()
-              : HapticFeedback.selectionClick();
-        }
-      },
-      onTapUp: (_) => _setPressed(false),
-      onTapCancel: () => _setPressed(false),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: widget.enabled ? widget.onTap : null,
-          splashColor:
-              (widget.emphasis ? palette.statusEmergency : palette.gold)
-                  .withValues(alpha: 0.18),
-          child: AnimatedScale(
-            scale: _pressed ? 0.90 : 1.0,
-            duration: const Duration(milliseconds: 110),
-            curve: Curves.easeOut,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOut,
-              width: size,
-              height: size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [palette.surfaceHigh, palette.surface],
+    return Opacity(
+      opacity: widget.enabled ? 1.0 : 0.55,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: widget.enabled
+            ? (details) => _updateStick(details.localPosition)
+            : null,
+        onPanUpdate: widget.enabled
+            ? (details) => _updateStick(details.localPosition)
+            : null,
+        onPanEnd: widget.enabled ? (_) => _releaseStick() : null,
+        onPanCancel: widget.enabled ? _releaseStick : null,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [palette.surfaceHigh, palette.surface],
+                    ),
+                    border: Border.all(color: palette.glassStroke),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.shadow.withValues(alpha: 0.55),
+                        blurRadius: 16,
+                        offset: const Offset(0, 7),
+                      ),
+                    ],
+                  ),
                 ),
-                border: Border.all(
-                  color: widget.emphasis
-                      ? palette.statusEmergency.withValues(alpha: 0.45)
-                      : palette.glassStroke,
-                  width: widget.emphasis ? 1.4 : 1,
+              ),
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _JoystickGuidePainter(palette.glassStroke),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.emphasis
-                        ? palette.statusEmergency.withValues(
-                            alpha: _pressed ? 0.45 : 0.0)
-                        : palette.gold.withValues(
-                            alpha: _pressed ? 0.35 : 0.0),
-                    blurRadius: _pressed ? 18 : 0,
-                    spreadRadius: _pressed ? 1 : 0,
-                  ),
-                  BoxShadow(
-                    color: palette.shadow,
-                    blurRadius: 8,
-                    offset: const Offset(3, 3),
-                  ),
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: 0.06),
-                    blurRadius: 6,
-                    offset: const Offset(-2, -2),
-                  ),
-                ],
               ),
-              child: Icon(
-                widget.icon,
-                color: widget.emphasis
-                    ? palette.statusEmergency
-                    : palette.textSecondary,
-                size: size * (widget.emphasis ? 0.36 : 0.42),
+              Positioned(
+                left: center - iconSize / 2,
+                top: size * 0.055,
+                child: Icon(
+                  Icons.keyboard_arrow_up_rounded,
+                  size: iconSize,
+                  color: palette.textTertiary,
+                ),
               ),
-            ),
+              Positioned(
+                right: size * 0.055,
+                top: center - iconSize / 2,
+                child: Icon(
+                  Icons.keyboard_arrow_right_rounded,
+                  size: iconSize,
+                  color: palette.textTertiary,
+                ),
+              ),
+              Positioned(
+                left: center - iconSize / 2,
+                bottom: size * 0.055,
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: iconSize,
+                  color: palette.textTertiary,
+                ),
+              ),
+              Positioned(
+                left: size * 0.055,
+                top: center - iconSize / 2,
+                child: Icon(
+                  Icons.keyboard_arrow_left_rounded,
+                  size: iconSize,
+                  color: palette.textTertiary,
+                ),
+              ),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 70),
+                curve: Curves.easeOut,
+                left: center + _stickOffset.dx - knobSize / 2,
+                top: center + _stickOffset.dy - knobSize / 2,
+                child: Container(
+                  width: knobSize,
+                  height: knobSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [palette.gold, palette.gold.withValues(alpha: 0.72)],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.62),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.gold.withValues(alpha: 0.36),
+                        blurRadius: 16,
+                        spreadRadius: 1,
+                      ),
+                      BoxShadow(
+                        color: palette.shadow,
+                        blurRadius: 8,
+                        offset: const Offset(3, 4),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.gamepad_rounded,
+                    size: knobSize * 0.42,
+                    color: palette.surface,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -704,11 +735,44 @@ class _PadButtonState extends State<_PadButton> {
   }
 }
 
-/// One vertex of the Stand/Sit/Walk/Reset pose diamond — visually
-/// paired with [_PadButton] (same gradient, same bevel, same press
-/// animation) so the two housings read as one controller family.
-/// Sized relative to the housing (computed by [_ControllerPad]) rather
-/// than a fixed constant, same fix as [_PadButton].
+class _JoystickGuidePainter extends CustomPainter {
+  const _JoystickGuidePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.width * 0.28;
+    final guide = Paint()
+      ..color = color.withValues(alpha: 0.46)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final axis = Paint()
+      ..color = color.withValues(alpha: 0.24)
+      ..strokeWidth = 1;
+
+    canvas.drawCircle(center, radius, guide);
+    canvas.drawLine(
+      center - Offset(radius, 0),
+      center + Offset(radius, 0),
+      axis,
+    );
+    canvas.drawLine(
+      center - Offset(0, radius),
+      center + Offset(0, radius),
+      axis,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _JoystickGuidePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+/// One vertex of the Stand/Sit/Walk/Reset pose diamond, visually paired
+/// with [_CircularJoystick] so both controls share the same style.
+/// Sized relative to the housing computed by [_ControllerPad].
 class _ActionButton extends StatefulWidget {
   const _ActionButton({
     required this.enabled,
