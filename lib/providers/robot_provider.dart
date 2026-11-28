@@ -37,6 +37,8 @@ class RobotProvider extends ChangeNotifier {
   BtConnectionState get btState => _btState;
   List<RobotBleDevice> get discoveredDevices => _discoveredDevices;
   bool get isConnected => _btState == BtConnectionState.connected;
+  bool get hasLiveStatus => _hasLiveStatus;
+  bool get canControl => isConnected && _hasLiveStatus && !_emergencyStopped;
   bool get isScanning => _btState == BtConnectionState.scanning;
   bool get isConnecting => _btState == BtConnectionState.connecting;
   bool get permissionDenied => _btState == BtConnectionState.permissionDenied;
@@ -67,6 +69,13 @@ class RobotProvider extends ChangeNotifier {
 
   bool _emergencyStopped = false;
   bool get emergencyStopped => _emergencyStopped;
+  bool _hasLiveStatus = false;
+  bool _speedSyncedForConnection = false;
+
+  Timer? _pingTimer;
+  int _pingSequence = 0;
+  DateTime? _lastPongAt;
+  final Map<String, Stopwatch> _pendingPings = {};
 
   // ---------------------------------------------------------------------
   // Connection lifecycle
@@ -74,13 +83,79 @@ class RobotProvider extends ChangeNotifier {
 
   void _onBtStateChanged(BtConnectionState state) {
     _btState = state;
+    _status = const RobotStatus();
+    _hasLiveStatus = false;
+    _speedSyncedForConnection = false;
+    _emergencyStopped = false;
+    if (state == BtConnectionState.connected) {
+      _pingTimer ??= Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _sendPing(),
+      );
+    } else {
+      _pingTimer?.cancel();
+      _pingTimer = null;
+      _pendingPings.clear();
+      _lastPongAt = null;
+    }
     notifyListeners();
   }
 
+  Future<void> _sendPing() async {
+    if (!_bluetooth.isConnected) return;
+    final now = DateTime.now();
+    _pendingPings.removeWhere(
+      (_, watch) => watch.elapsed > const Duration(seconds: 3),
+    );
+    if (_lastPongAt != null &&
+        now.difference(_lastPongAt!) > const Duration(seconds: 3) &&
+        _status.latencyMs != null) {
+      _status = _status.copyWith(latencyMs: null);
+      notifyListeners();
+    }
+    final id = ++_pingSequence;
+    _pendingPings['$id'] = Stopwatch()..start();
+    try {
+      await _bluetooth.sendCommand(CommandProtocol.pingCommand(id));
+    } catch (_) {
+      _pendingPings.remove('$id');
+    }
+  }
+
   void _onStatusLine(String line) {
+    if (line.startsWith('PONG:')) {
+      final id = line.substring('PONG:'.length).trim();
+      final watch = _pendingPings.remove(id);
+      if (watch != null) {
+        watch.stop();
+        _lastPongAt = DateTime.now();
+        _status = _status.copyWith(latencyMs: watch.elapsedMilliseconds);
+        notifyListeners();
+      }
+      return;
+    }
+    if (!line.startsWith('STATUS:')) return;
+
     _status = RobotStatus.fromStatusLine(line, _status);
+    _hasLiveStatus = true;
     if (_status.mode == RobotMode.emergencyStopped) {
       _emergencyStopped = true;
+    } else if (_status.mode == RobotMode.manual ||
+        _status.mode == RobotMode.auto) {
+      _emergencyStopped = false;
+    }
+
+    // The ESP32 reports PCA9685 command targets. Undo the app trim so the
+    // sliders show the user's base angles rather than double-applying trim.
+    for (final entry in _status.servoAngles.entries) {
+      final current = _servos[entry.key];
+      if (current == null) continue;
+      final baseAngle = entry.value - _preferences.servoTrim(entry.key);
+      _servos[entry.key] = current.copyWith(angle: baseAngle);
+    }
+    if (!_speedSyncedForConnection && !_emergencyStopped) {
+      _speedSyncedForConnection = true;
+      unawaited(setWalkingSpeed((_preferences.walkingSpeed * 100).round()));
     }
     notifyListeners();
   }
@@ -100,11 +175,8 @@ class RobotProvider extends ChangeNotifier {
     final ok = await _bluetooth.connect(device);
     if (ok) {
       await _preferences.setLastDevice(device.address, device.name);
-      _emergencyStopped = false;
-      // Sync the persisted walking speed immediately so a freshly
-      // connected robot reflects the last value set in Settings,
-      // rather than waiting for the next slider touch.
-      await setWalkingSpeed((_preferences.walkingSpeed * 100).round());
+      // The stored speed is synchronized after the first live firmware
+      // status packet confirms commands can be accepted.
     }
     notifyListeners();
     return ok;
@@ -140,6 +212,7 @@ class RobotProvider extends ChangeNotifier {
   /// state until explicitly cleared. This bypasses the normal
   /// emergency-stop guard since it must always be sendable.
   Future<void> emergencyStop() async {
+    if (!isConnected) return;
     _emergencyStopped = true;
     notifyListeners();
     await _bluetooth.sendCommand(CommandProtocol.emergencyStop);
@@ -148,8 +221,8 @@ class RobotProvider extends ChangeNotifier {
   /// Clears the latched emergency stop so movement commands are
   /// accepted again (operator must explicitly re-arm).
   Future<void> clearEmergencyStop() async {
-    _emergencyStopped = false;
-    notifyListeners();
+    if (!isConnected || !_hasLiveStatus) return;
+    // Keep controls locked until the firmware confirms it has re-armed;
     await _bluetooth.sendCommand(CommandProtocol.reset);
   }
 
@@ -187,7 +260,7 @@ class RobotProvider extends ChangeNotifier {
   /// to reflect exactly what the user set; only the wire command
   /// includes the trim offset.
   Future<void> setServoAngle(int channel, int angle) async {
-    if (_emergencyStopped) return;
+    if (!canControl) return;
     final current = _servos[channel];
     if (current == null) return;
     final updated = current.copyWith(angle: angle);
@@ -200,7 +273,7 @@ class RobotProvider extends ChangeNotifier {
   /// restoring a saved pose or on initial connect sync. Each command
   /// includes that channel's calibration trim, same as [setServoAngle].
   Future<void> syncAllServos() async {
-    if (_emergencyStopped) return;
+    if (!canControl) return;
     await _bluetooth.sendCommands(
       _servos.values.map(_trimmedCommand).toList(),
     );
@@ -220,12 +293,14 @@ class RobotProvider extends ChangeNotifier {
   }
 
   Future<void> _guardedSend(String command) async {
-    if (_emergencyStopped) return;
+    if (!canControl) return;
     await _bluetooth.sendCommand(command);
   }
 
   @override
   void dispose() {
+    _pingTimer?.cancel();
+    _pendingPings.clear();
     _bluetooth.dispose();
     super.dispose();
   }
