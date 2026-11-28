@@ -36,8 +36,6 @@ class DashboardHomeScreen extends StatelessWidget {
     final palette = context.palette;
     final connected = robot.isConnected;
     final status = robot.status;
-    final totalServos =
-        AppConstants.legServoMap.values.fold<int>(0, (a, b) => a + b.length);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -146,6 +144,7 @@ class DashboardHomeScreen extends StatelessWidget {
                     const SizedBox(height: 4),
                     _BatteryGauge(
                       percent: status.batteryPercent,
+                      voltageMillivolts: status.batteryVoltageMv,
                       connected: connected,
                     ),
                     const SizedBox(height: 4),
@@ -153,17 +152,21 @@ class DashboardHomeScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _StatTile(
-                            emoji: '📡',
-                            value: connected ? '${status.signalStrengthPercent}%' : '—',
-                            label: 'SIGNAL',
+                            emoji: '🦿',
+                            value: connected && status.isMoving != null
+                                ? (status.isMoving! ? 'Moving' : 'Stopped')
+                                : '—',
+                            label: 'MOTION',
                           ),
                         ),
                         const SizedBox(width: AppConstants.spaceSm),
                         Expanded(
                           child: _StatTile(
-                            emoji: '🎥',
-                            value: camera.isStreaming ? 'Streaming' : 'Offline',
-                            label: 'CAMERA',
+                            emoji: '⏱️',
+                            value: connected && status.latencyMs != null
+                                ? '${status.latencyMs} ms'
+                                : '—',
+                            label: 'LINK RTT',
                           ),
                         ),
                       ],
@@ -173,9 +176,41 @@ class DashboardHomeScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _StatTile(
-                            emoji: '🦿',
-                            value: '$totalServos',
-                            label: 'SERVO CHANNELS',
+                            emoji: '🎥',
+                            value: camera.isStreaming
+                                ? 'Live frames'
+                                : (camera.isReachable
+                                    ? 'No frames'
+                                    : (camera.isChecking
+                                        ? 'Checking'
+                                        : (camera.isUnreachable
+                                            ? 'Offline'
+                                            : 'Not checked'))),
+                            label: 'CAMERA FEED',
+                          ),
+                        ),
+                        const SizedBox(width: AppConstants.spaceSm),
+                        Expanded(
+                          child: _StatTile(
+                            emoji: '⚡',
+                            value: connected && status.speedPercent != null
+                                ? '${status.speedPercent}%'
+                                : '—',
+                            label: 'GAIT SPEED',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppConstants.spaceSm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _StatTile(
+                            emoji: '🎛️',
+                            value: connected && status.servoAngles.isNotEmpty
+                                ? '${status.servoAngles.length}/8 targets'
+                                : '—',
+                            label: 'SERVO TARGETS',
                           ),
                         ),
                         const SizedBox(width: AppConstants.spaceSm),
@@ -184,7 +219,9 @@ class DashboardHomeScreen extends StatelessWidget {
                             emoji: '🛡️',
                             value: robot.emergencyStopped
                                 ? 'E-STOP'
-                                : (connected ? 'Ready' : 'Offline'),
+                                : (!connected
+                                    ? 'Offline'
+                                    : (robot.hasLiveStatus ? 'Connected' : 'Syncing')),
                             label: 'SYSTEM STATUS',
                           ),
                         ),
@@ -194,7 +231,7 @@ class DashboardHomeScreen extends StatelessWidget {
                 ),
               ),
 
-              if (robot.emergencyStopped) ...[
+              if (robot.emergencyStopped && connected) ...[
                 const SizedBox(height: AppConstants.spaceMd),
                 Container(
                   padding: const EdgeInsets.all(AppConstants.spaceMd),
@@ -325,9 +362,14 @@ class _ThemeToggleButton extends StatelessWidget {
 /// eases from the previous value to the new one (never snaps, never
 /// re-drains to 0 on a routine refresh).
 class _BatteryGauge extends StatefulWidget {
-  const _BatteryGauge({required this.percent, required this.connected});
+  const _BatteryGauge({
+    required this.percent,
+    required this.voltageMillivolts,
+    required this.connected,
+  });
 
-  final int percent;
+  final int? percent;
+  final int? voltageMillivolts;
   final bool connected;
 
   @override
@@ -340,7 +382,9 @@ class _BatteryGaugeState extends State<_BatteryGauge>
   late Animation<double> _animation;
   double _lastValue = 0;
 
-  double get _target => widget.connected ? widget.percent / 100 : 0.0;
+  double get _target => widget.connected && widget.percent != null
+      ? widget.percent!.clamp(0, 100).toDouble() / 100.0
+      : 0.0;
 
   @override
   void initState() {
@@ -399,7 +443,9 @@ class _BatteryGaugeState extends State<_BatteryGauge>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    widget.connected ? '${(value * 100).round()}%' : '—',
+                    widget.connected && widget.percent != null
+                        ? '${(value * 100).round()}%'
+                        : '—',
                     style: GoogleFonts.outfit(
                       fontSize: 26,
                       fontWeight: FontWeight.w800,
@@ -413,6 +459,20 @@ class _BatteryGaugeState extends State<_BatteryGauge>
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 2,
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    !widget.connected
+                        ? '—'
+                        : (widget.voltageMillivolts == null
+                            ? 'NO READING'
+                            : '${(widget.voltageMillivolts! / 1000).toStringAsFixed(2)} V'),
+                    style: GoogleFonts.inter(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
                       color: palette.textTertiary,
                     ),
                   ),
