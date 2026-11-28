@@ -80,7 +80,7 @@ class _AppLogoPainter extends CustomPainter {
       legPaint.shader = LinearGradient(
         begin: Alignment.center,
         end: Alignment(math.cos(angle).toDouble(), math.sin(angle).toDouble()),
-        colors: [AppColors.cyan, AppColors.cyan.withValues(alpha: 0.55)],
+        colors: [const Color(0xFFE8C66F), const Color(0xFF806126).withValues(alpha: 0.55)],
       ).createShader(legPath.getBounds());
       canvas.drawPath(legPath, legPaint);
     }
@@ -91,7 +91,7 @@ class _AppLogoPainter extends CustomPainter {
 
     if (glow) {
       final bodyGlow = Paint()
-        ..color = AppColors.cyan.withValues(alpha: 0.4)
+        ..color = const Color(0xFFD9B45F).withValues(alpha: 0.4)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
       canvas.drawCircle(center, bodyRadius * 1.1, bodyGlow);
     }
@@ -107,7 +107,7 @@ class _AppLogoPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [AppColors.cyan, AppColors.amethyst],
+        colors: [const Color(0xFFF4DAA7), const Color(0xFFA96DD0)],
       ).createShader(diamond.getBounds());
     canvas.drawPath(diamond, bodyPaint);
 
