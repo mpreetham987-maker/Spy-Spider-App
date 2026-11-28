@@ -99,8 +99,20 @@ class RobotBluetoothService {
     _setState(BtConnectionState.connecting);
     try {
       _device = selected.device;
-      await _device!.connect(timeout: const Duration(seconds: 15), autoConnect: false);
-      try { await _device!.requestMtu(100); } catch (_) { /* iOS negotiates MTU automatically. */ }
+      await _device!.connect(
+        timeout: const Duration(seconds: 15),
+        autoConnect: false,
+        mtu: 185,
+        license: License.nonprofit,
+      );
+      try {
+        await _device!.requestConnectionPriority(
+          connectionPriorityRequest: ConnectionPriority.high,
+        );
+      } catch (_) {
+        // Low-latency priority is Android-only; other platforms negotiate
+        // connection parameters through their native BLE stack.
+      }
       _connectionSub = _device!.connectionState.listen((state) {
         if (state == BluetoothConnectionState.disconnected) {
           _rx = null; _tx = null; _setState(BtConnectionState.disconnected);
