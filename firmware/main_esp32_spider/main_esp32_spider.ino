@@ -19,11 +19,25 @@
 #define SPIDER_TX_UUID      "6e400003-b5a3-f393-e0a9-e50e24dcca9e" // ESP32 notifies here
 
 BLECharacteristic *txCharacteristic = nullptr;
+BLEAdvertising *spiderAdvertising = nullptr;
+volatile bool bleClientConnected = false;
+bool wasConnected = false;
+unsigned long lastTelemetryAt = 0;
 String rxLine;
 void handleCommand(String cmd);
 
+class SpiderServerCallbacks : public BLEServerCallbacks {
+  void onConnect(BLEServer *server) override {
+    bleClientConnected = true;
+  }
+
+  void onDisconnect(BLEServer *server) override {
+    bleClientConnected = false;
+  }
+};
+
 void sendStatus(const String &message) {
-  if (!txCharacteristic) return;
+  if (!txCharacteristic || !bleClientConnected) return;
   txCharacteristic->setValue(message.c_str());
   txCharacteristic->notify();
 }
@@ -65,12 +79,38 @@ Movement movement = STOPPED;
 int gaitStep = 0;
 int gaitPhase = 0;
 unsigned long lastGait = 0;
-int phaseTime = 140;
+int speedPercent = 50;
+int phaseTime = 165;
 bool emergencyLatched = false;
+bool autoMode = false;
+int servoAngles[8] = {90, 90, 90, 90, 90, 90, 90, 90};
+
+void sendTelemetry() {
+  if (!bleClientConnected) return;
+  String line = "STATUS:M=";
+  line += emergencyLatched ? "ESTOP" : (autoMode ? "AUTO" : "MANUAL");
+  line += ",E=";
+  line += emergencyLatched ? "1" : "0";
+  line += ",R=";
+  line += movement == STOPPED ? "0" : "1";
+  line += ",V=";
+  line += String(speedPercent);
+  // The current build has no verified battery ADC/divider, so report NA.
+  line += ",B=NA,U=NA";
+  for (int channel = 0; channel < 8; channel++) {
+    line += ",S";
+    line += String(channel + 1);
+    line += "=";
+    line += String(servoAngles[channel]);
+  }
+  line += "\n";
+  sendStatus(line);
+}
 
 void setServo(uint8_t appChannel, int angle) {
   if (appChannel < 1 || appChannel > 8) return;
   angle = constrain(angle, 0, 180);
+  servoAngles[appChannel - 1] = angle;
   int pulse = map(angle, 0, 180, SERVO_MIN_PULSE, SERVO_MAX_PULSE);
   pca.setPWM(servoChannel[appChannel - 1], 0, pulse);
 }
@@ -174,19 +214,28 @@ void handleCommand(String cmd) {
   cmd.trim();
   if (!cmd.length()) return;
 
+  if (cmd.startsWith("PING:")) {
+    String reply = "PONG:";
+    reply += cmd.substring(5);
+    reply += "\n";
+    sendStatus(reply);
+    return;
+  }
+
   if (cmd == "ESTOP") {
     emergencyLatched = true;
     movement = STOPPED;
     standPose();
-    sendStatus("STATUS:MODE=EMERGENCY_STOP\n");
+    sendTelemetry();
     return;
   }
 
   if (cmd == "P:RESET") {
     emergencyLatched = false;
+    autoMode = false;
     movement = STOPPED;
     standPose();
-    sendStatus("STATUS:MODE=MANUAL\n");
+    sendTelemetry();
     return;
   }
 
@@ -205,9 +254,9 @@ void handleCommand(String cmd) {
   }
   else if (cmd == "P:WALK") startMovement(FORWARD);
   else if (cmd.startsWith("SPEED:")) {
-    int percent = constrain(cmd.substring(6).toInt(), 0, 100);
-    // Higher percentage means faster gait; keep a safe minimum interval.
-    phaseTime = map(percent, 0, 100, 260, 70);
+    speedPercent = constrain(cmd.substring(6).toInt(), 0, 100);
+    // Controls actual gait cadence from a 260 ms phase to a 70 ms phase.
+    phaseTime = map(speedPercent, 0, 100, 260, 70);
   }
   else if (cmd.startsWith("S") && cmd.indexOf(':') > 1) {
     int colon = cmd.indexOf(':');
@@ -215,9 +264,15 @@ void handleCommand(String cmd) {
     int angle = cmd.substring(colon + 1).toInt();
     if (channel >= 1 && channel <= 8) setServo(channel, angle);
   }
-  else if (cmd == "MODE:MANUAL" || cmd == "MODE:AUTO") {
-    // Both modes currently accept manual movement commands.
+  else if (cmd == "MODE:MANUAL") {
+    autoMode = false;
   }
+  else if (cmd == "MODE:AUTO") {
+    // Autonomous driving is not implemented. Keep the reported mode MANUAL.
+    autoMode = false;
+  }
+
+  sendTelemetry();
 }
 
 void setup() {
@@ -231,6 +286,7 @@ void setup() {
   BLEDevice::init("SPY-SPIDER");
   BLEDevice::setMTU(100);
   BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new SpiderServerCallbacks());
   BLEService *service = server->createService(SPIDER_SERVICE_UUID);
 
   BLECharacteristic *rxCharacteristic = service->createCharacteristic(
@@ -246,16 +302,36 @@ void setup() {
   txCharacteristic->addDescriptor(new BLE2902());
 
   service->start();
-  BLEAdvertising *advertising = BLEDevice::getAdvertising();
-  advertising->addServiceUUID(SPIDER_SERVICE_UUID);
-  advertising->setScanResponse(true);
-  advertising->start();
+  spiderAdvertising = BLEDevice::getAdvertising();
+  spiderAdvertising->addServiceUUID(SPIDER_SERVICE_UUID);
+  spiderAdvertising->setScanResponse(true);
+  spiderAdvertising->start();
 
   Serial.println("SPY-SPIDER BLE ready; connect using Spy Spider Vision");
-  sendStatus("STATUS:MODE=MANUAL\n");
 }
 
 void loop() {
+  if (!bleClientConnected) {
+    if (wasConnected) {
+      // A lost controller link stops the gait before advertising again.
+      movement = STOPPED;
+      standPose();
+      wasConnected = false;
+      if (spiderAdvertising) spiderAdvertising->start();
+    }
+    return;
+  }
+
+  if (!wasConnected) {
+    wasConnected = true;
+    sendTelemetry();
+  }
+
+  if (millis() - lastTelemetryAt >= 500) {
+    lastTelemetryAt = millis();
+    sendTelemetry();
+  }
+
   if (!emergencyLatched && movement != STOPPED &&
       millis() - lastGait >= (unsigned long)phaseTime) {
     lastGait = millis();
