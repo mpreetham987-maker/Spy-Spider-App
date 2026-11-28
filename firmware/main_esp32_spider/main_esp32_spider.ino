@@ -1,7 +1,7 @@
 /*
   SPY SPIDER - MAIN ESP32 FIRMWARE
   Hardware: classic ESP32 DevKit + PCA9685 at 0x40 + 8 servos
-  App protocol: F, B, L, R, X, S1:90 ... S8:90, P:STAND, etc.
+  App protocol: F, B, L, R, FL, FR, BL, BR, X, S1:90 ... S8:90, P:STAND, etc.
   Bluetooth Low Energy device name: SPY-SPIDER (Nordic UART service)
   Bluetooth stack: NimBLE-Arduino 2.6.0 (BLE-only)
 */
@@ -73,7 +73,8 @@ int legDir[4] = {1, -1, 1, -1};
 const int STRIDE = 25;
 const int LIFT_ANGLE = 30;
 
-enum Movement { STOPPED, FORWARD, REVERSE, TURN_LEFT, TURN_RIGHT };
+enum Movement { STOPPED, FORWARD, REVERSE, TURN_LEFT, TURN_RIGHT,
+                FORWARD_LEFT, FORWARD_RIGHT, REVERSE_LEFT, REVERSE_RIGHT };
 Movement movement = STOPPED;
 
 int gaitStep = 0;
@@ -178,6 +179,26 @@ void rightPairB() {
   setHip(0, -STRIDE); setHip(3, STRIDE);
 }
 
+void diagonalPairA(int forwardDirection, int lateralDirection) {
+  const int forwardSign[4] = {1, -1, -1, 1};
+  const int rightSign[4] = {1, -1, 1, -1};
+  for (int leg = 0; leg < 4; leg++) {
+    const int relative =
+      (forwardSign[leg] * forwardDirection + rightSign[leg] * lateralDirection) * STRIDE / 2;
+    setHip(leg, relative);
+  }
+}
+
+void diagonalPairB(int forwardDirection, int lateralDirection) {
+  const int forwardSign[4] = {-1, 1, 1, -1};
+  const int rightSign[4] = {-1, 1, -1, 1};
+  for (int leg = 0; leg < 4; leg++) {
+    const int relative =
+      (forwardSign[leg] * forwardDirection + rightSign[leg] * lateralDirection) * STRIDE / 2;
+    setHip(leg, relative);
+  }
+}
+
 void runGait() {
   if (gaitStep == 0) {
     if (gaitPhase == 0) liftPairA();
@@ -186,6 +207,10 @@ void runGait() {
       else if (movement == REVERSE) reversePairA();
       else if (movement == TURN_LEFT) leftPairA();
       else if (movement == TURN_RIGHT) rightPairA();
+      else if (movement == FORWARD_LEFT) diagonalPairA(1, -1);
+      else if (movement == FORWARD_RIGHT) diagonalPairA(1, 1);
+      else if (movement == REVERSE_LEFT) diagonalPairA(-1, -1);
+      else if (movement == REVERSE_RIGHT) diagonalPairA(-1, 1);
     } else lowerPairA();
 
     if (++gaitPhase > 2) { gaitPhase = 0; gaitStep = 1; }
@@ -196,6 +221,10 @@ void runGait() {
       else if (movement == REVERSE) reversePairB();
       else if (movement == TURN_LEFT) leftPairB();
       else if (movement == TURN_RIGHT) rightPairB();
+      else if (movement == FORWARD_LEFT) diagonalPairB(1, -1);
+      else if (movement == FORWARD_RIGHT) diagonalPairB(1, 1);
+      else if (movement == REVERSE_LEFT) diagonalPairB(-1, -1);
+      else if (movement == REVERSE_RIGHT) diagonalPairB(-1, 1);
     } else lowerPairB();
 
     if (++gaitPhase > 2) { gaitPhase = 0; gaitStep = 0; }
@@ -241,7 +270,11 @@ void handleCommand(String cmd) {
 
   if (emergencyLatched) return;
 
-  if (cmd == "F") startMovement(FORWARD);
+  if (cmd == "FL") startMovement(FORWARD_LEFT);
+  else if (cmd == "FR") startMovement(FORWARD_RIGHT);
+  else if (cmd == "BL") startMovement(REVERSE_LEFT);
+  else if (cmd == "BR") startMovement(REVERSE_RIGHT);
+  else if (cmd == "F") startMovement(FORWARD);
   else if (cmd == "B") startMovement(REVERSE);
   else if (cmd == "L") startMovement(TURN_LEFT);
   else if (cmd == "R") startMovement(TURN_RIGHT);
