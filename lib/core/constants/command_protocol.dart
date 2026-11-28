@@ -4,7 +4,7 @@
 /// Keeping the protocol centralized here means the firmware team has
 /// exactly one file to diff against when the wire format changes.
 ///
-/// Locomotion commands are single ASCII characters (cheap over serial,
+/// Locomotion commands are short ASCII tokens (cheap over serial and
 /// trivial to parse with a `switch` in Arduino). Servo commands follow
 /// the pattern `S<channel>:<angle>` (e.g. `S1:90`, `S8:0`), matching the
 /// spec's example protocol exactly.
@@ -16,6 +16,10 @@ class CommandProtocol {
   static const String backward = 'B';
   static const String left = 'L';
   static const String right = 'R';
+  static const String forwardLeft = 'FL';
+  static const String forwardRight = 'FR';
+  static const String backwardLeft = 'BL';
+  static const String backwardRight = 'BR';
   static const String stop = 'X';
 
   // Pose / gait macros — the firmware expands these into the correct
