@@ -3,35 +3,35 @@
   Hardware: classic ESP32 DevKit + PCA9685 at 0x40 + 8 servos
   App protocol: F, B, L, R, X, S1:90 ... S8:90, P:STAND, etc.
   Bluetooth Low Energy device name: SPY-SPIDER (Nordic UART service)
+  Bluetooth stack: NimBLE-Arduino 2.6.0 (BLE-only)
 */
 
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <NimBLEDevice.h>
 
 // Nordic UART-style BLE service. The Flutter app uses these same UUIDs.
 #define SPIDER_SERVICE_UUID "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 #define SPIDER_RX_UUID      "6e400002-b5a3-f393-e0a9-e50e24dcca9e" // phone writes here
 #define SPIDER_TX_UUID      "6e400003-b5a3-f393-e0a9-e50e24dcca9e" // ESP32 notifies here
 
-BLECharacteristic *txCharacteristic = nullptr;
-BLEAdvertising *spiderAdvertising = nullptr;
+NimBLECharacteristic *txCharacteristic = nullptr;
+NimBLEAdvertising *spiderAdvertising = nullptr;
 volatile bool bleClientConnected = false;
 bool wasConnected = false;
 unsigned long lastTelemetryAt = 0;
 String rxLine;
 void handleCommand(String cmd);
 
-class SpiderServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *server) override {
+class SpiderServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *server, NimBLEConnInfo &connInfo) override {
     bleClientConnected = true;
+    // Ask for a low-latency 15-30 ms connection interval while controlling.
+    server->updateConnParams(connInfo.getConnHandle(), 12, 24, 0, 200);
   }
 
-  void onDisconnect(BLEServer *server) override {
+  void onDisconnect(NimBLEServer *server, NimBLEConnInfo &connInfo, int reason) override {
     bleClientConnected = false;
   }
 };
@@ -42,8 +42,8 @@ void sendStatus(const String &message) {
   txCharacteristic->notify();
 }
 
-class SpiderRxCallbacks : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *characteristic) override {
+class SpiderRxCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *characteristic, NimBLEConnInfo &connInfo) override {
     std::string value = characteristic->getValue();
     for (char c : value) {
       if (c == '\n' || c == '\r') {
@@ -283,31 +283,31 @@ void setup() {
   delay(300);
   standPose();
 
-  BLEDevice::init("SPY-SPIDER");
-  BLEDevice::setMTU(100);
-  BLEServer *server = BLEDevice::createServer();
+  NimBLEDevice::init("SPY-SPIDER");
+  NimBLEDevice::setMTU(185);
+  NimBLEServer *server = NimBLEDevice::createServer();
   server->setCallbacks(new SpiderServerCallbacks());
-  BLEService *service = server->createService(SPIDER_SERVICE_UUID);
+  NimBLEService *service = server->createService(SPIDER_SERVICE_UUID);
 
-  BLECharacteristic *rxCharacteristic = service->createCharacteristic(
+  NimBLECharacteristic *rxCharacteristic = service->createCharacteristic(
     SPIDER_RX_UUID,
-    BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR
+    NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR
   );
   rxCharacteristic->setCallbacks(new SpiderRxCallbacks());
 
   txCharacteristic = service->createCharacteristic(
     SPIDER_TX_UUID,
-    BLECharacteristic::PROPERTY_NOTIFY
+    NIMBLE_PROPERTY::NOTIFY
   );
-  txCharacteristic->addDescriptor(new BLE2902());
 
-  service->start();
-  spiderAdvertising = BLEDevice::getAdvertising();
+  // NimBLE 2.x starts the registered GATT services with the server.
+  server->start();
+  spiderAdvertising = NimBLEDevice::getAdvertising();
   spiderAdvertising->addServiceUUID(SPIDER_SERVICE_UUID);
   spiderAdvertising->setScanResponse(true);
   spiderAdvertising->start();
 
-  Serial.println("SPY-SPIDER BLE ready; connect using Spy Spider Vision");
+  Serial.println("SPY-SPIDER NimBLE ready; connect using Spy Spider Vision");
 }
 
 void loop() {
