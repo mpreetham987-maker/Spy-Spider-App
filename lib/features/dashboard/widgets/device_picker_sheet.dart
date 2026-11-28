@@ -61,9 +61,9 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
     final robot = context.watch<RobotProvider>();
 
     return DraggableScrollableSheet(
-      initialChildSize: 0.62,
-      minChildSize: 0.4,
-      maxChildSize: 0.9,
+      initialChildSize: 0.72,
+      minChildSize: 0.46,
+      maxChildSize: 0.94,
       expand: false,
       builder: (context, scrollController) {
         return Container(
@@ -93,7 +93,7 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
               Row(
                 children: [
                   Text(
-                    'PAIR ROBOT',
+                    'NEARBY DEVICES',
                     style: GoogleFonts.outfit(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
@@ -119,13 +119,48 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
               ),
               const SizedBox(height: AppConstants.spaceSm),
               Text(
-                'Select SPY-SPIDER from nearby Bluetooth Low Energy devices.',
+                'Showing nearby BLE devices. SPY-SPIDER is marked when found; Classic Bluetooth devices are not scanned.',
                 style: GoogleFonts.inter(
                   fontSize: 12.5,
+                  height: 1.4,
                   color: AppColors.textSecondary,
                 ),
               ),
               const SizedBox(height: AppConstants.spaceMd),
+              if (!robot.isScanning &&
+                  robot.discoveredDevices.isNotEmpty &&
+                  !robot.discoveredDevices.any((device) => device.isSpiderRobot))
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppConstants.spaceSm),
+                  padding: const EdgeInsets.all(AppConstants.spaceMd),
+                  decoration: BoxDecoration(
+                    color: AppColors.cyan.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
+                    border: Border.all(
+                      color: AppColors.cyan.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: AppColors.cyan,
+                      ),
+                      const SizedBox(width: AppConstants.spaceSm),
+                      Expanded(
+                        child: Text(
+                          'Robot not found yet. Other nearby BLE devices are still shown.',
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Expanded(
                 child: robot.permissionDenied
                     ? _PermissionDeniedState(
@@ -146,9 +181,11 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                               final device = robot.discoveredDevices[index];
                               final isThisConnecting = _connectingTo &&
                                   _connectingAddress == device.address;
+                              final canConnect = device.isSpiderRobot &&
+                                  device.isConnectable &&
+                                  !_connectingTo;
                               return GlassCard(
-                                onTap:
-                                    _connectingTo ? null : () => _connect(device),
+                                onTap: canConnect ? () => _connect(device) : null,
                                 padding: const EdgeInsets.all(AppConstants.spaceMd),
                                 child: Row(
                                   children: [
@@ -156,12 +193,19 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                                       width: 38,
                                       height: 38,
                                       decoration: BoxDecoration(
-                                        color: AppColors.cyan.withValues(alpha: 0.14),
+                                        color: (device.isSpiderRobot
+                                                ? AppColors.cyan
+                                                : AppColors.textTertiary)
+                                            .withValues(alpha: 0.14),
                                         borderRadius: BorderRadius.circular(11),
                                       ),
-                                      child: const Icon(
-                                        Icons.bluetooth_rounded,
-                                        color: AppColors.cyan,
+                                      child: Icon(
+                                        device.isSpiderRobot
+                                            ? Icons.smart_toy_rounded
+                                            : Icons.bluetooth_rounded,
+                                        color: device.isSpiderRobot
+                                            ? AppColors.cyan
+                                            : AppColors.textTertiary,
                                         size: 19,
                                       ),
                                     ),
@@ -171,7 +215,9 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            device.name.isNotEmpty ? device.name : 'Unknown device',
+                                            device.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: GoogleFonts.outfit(
                                               fontWeight: FontWeight.w600,
                                               color: AppColors.textPrimary,
@@ -179,15 +225,18 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                                             ),
                                           ),
                                           Text(
-                                            device.address,
+                                            '${device.address}  ·  ${device.rssi} dBm',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: GoogleFonts.inter(
-                                              fontSize: 11.5,
+                                              fontSize: 10.5,
                                               color: AppColors.textTertiary,
                                             ),
                                           ),
                                         ],
                                       ),
                                     ),
+                                    const SizedBox(width: AppConstants.spaceSm),
                                     if (isThisConnecting)
                                       const SizedBox(
                                         width: 18,
@@ -198,9 +247,30 @@ class _DevicePickerSheetState extends State<DevicePickerSheet> {
                                         ),
                                       )
                                     else
-                                      const Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: AppColors.textTertiary,
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: device.isSpiderRobot
+                                              ? AppColors.cyan.withValues(alpha: 0.14)
+                                              : AppColors.glassStroke.withValues(alpha: 0.55),
+                                          borderRadius: BorderRadius.circular(99),
+                                        ),
+                                        child: Text(
+                                          device.isSpiderRobot
+                                              ? (device.isConnectable ? 'ROBOT' : 'OFFLINE')
+                                              : 'BLE',
+                                          style: GoogleFonts.inter(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.5,
+                                            color: device.isSpiderRobot
+                                                ? AppColors.cyan
+                                                : AppColors.textTertiary,
+                                          ),
+                                        ),
                                       ),
                                   ],
                                 ),
@@ -317,10 +387,10 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: AppConstants.spaceMd),
           Text(
             scanning
-                ? 'Scanning for the SPY-SPIDER robot…'
+                ? 'Scanning nearby BLE devices…'
                 : scanFailed
                     ? 'Bluetooth scan failed. Check that Bluetooth is on and the app has Bluetooth permission.'
-                    : 'No SPY-SPIDER BLE robot found. Power it on and upload the BLE firmware. Classic Bluetooth firmware is not supported by this app.',
+                    : 'No nearby BLE devices found. Turn on Bluetooth or move closer, then scan again.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(color: AppColors.textSecondary),
           ),
