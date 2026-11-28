@@ -84,10 +84,11 @@ class _SplashScreenState extends State<SplashScreen>
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
             final logoSize = math.min(112.0, math.min(width * 0.32, height * 0.17));
-            final haloSize = math.min(280.0, math.min(width * 0.72, height * 0.38));
+            final haloSize = math.min(196.0, math.min(width * 0.54, height * 0.30));
             final titleSize = math.max(16.0, math.min(26.0, width * 0.072));
             final taglineSize = math.max(8.0, math.min(11.5, width * 0.032));
-            final titleTop = height / 2 + logoSize / 2 + AppConstants.spaceLg;
+            // Start the wordmark after the halo's bottom edge, with clear space.
+            final titleTop = height / 2 + haloSize / 2 + AppConstants.spaceLg;
 
             return Stack(
               fit: StackFit.expand,
@@ -108,8 +109,8 @@ class _SplashScreenState extends State<SplashScreen>
 
                 Center(
                   child: Container(
-                    width: math.min(380.0, width * 1.02),
-                    height: math.min(380.0, width * 1.02),
+                    width: math.min(280.0, width * 0.78),
+                    height: math.min(280.0, width * 0.78),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
