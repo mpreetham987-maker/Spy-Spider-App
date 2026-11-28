@@ -105,16 +105,29 @@ class RobotBluetoothService {
     if (!await ensureAdapterEnabled()) return;
     _setState(BtConnectionState.scanning);
     _found.clear();
+    _devicesController.add(const []);
     try {
       await _scanSub?.cancel();
       _scanSub = FlutterBluePlus.scanResults.listen((results) {
         for (final result in results) {
           final d = result.device;
-          final name = d.platformName.isNotEmpty ? d.platformName : result.advertisementData.advName;
-          if (name.isEmpty || (!name.toUpperCase().contains('SPY') && !name.toUpperCase().contains('SPIDER'))) continue;
-          _found[d.remoteId.str] = RobotBleDevice(d, name);
+          final name = d.platformName.isNotEmpty
+              ? d.platformName
+              : result.advertisementData.advName;
+          final advertisesSpiderService = result.advertisementData.serviceUuids
+              .any((uuid) => uuid.str128.toLowerCase() == spiderServiceUuid);
+          final hasSpiderName = name.toUpperCase().contains('SPY') ||
+              name.toUpperCase().contains('SPIDER');
+          if (!advertisesSpiderService && !hasSpiderName) continue;
+
+          _found[d.remoteId.str] = RobotBleDevice(
+            d,
+            name.isNotEmpty ? name : 'SPY-SPIDER',
+          );
         }
         _devicesController.add(_found.values.toList());
+      }, onError: (Object _) {
+        _setState(BtConnectionState.error);
       });
       // startScan() starts scanning; it does not mean the scan has
       // finished. Keep the results subscription alive for the complete
